@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fungible Token Wallet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white antialiased">
+  <div class="max-w-3xl mx-auto p-6">
+    <header class="flex items-center justify-between mb-8">
+      <div>
+        <h1 class="text-3xl font-semibold" id="tokenName">Token</h1>
+        <div class="text-sm text-slate-400" id="tokenSymbol">Symbol</div>
+      </div>
+      <div class="text-right">
+        <div class="text-sm text-slate-400">Total Supply</div>
+        <div id="totalSupply" class="font-medium text-lg">—</div>
+      </div>
+    </header>
+
+    <main class="grid gap-6">
+      <!-- Active account -->
+      <div class="bg-slate-800 rounded-2xl p-6 shadow-lg">
+        <div class="flex items-start justify-between">
+          <div>
+            <div class="text-sm text-slate-400">Active account</div>
+            <div id="accountId" class="mt-2 font-mono break-words text-sm">—</div>
+            <div class="mt-4 text-2xl font-medium">
+              <span id="balance">—</span> <span class="text-slate-400 text-sm">FT</span>
+            </div>
+            <div id="creatorBadge" class="mt-2 text-xs text-emerald-400 hidden">Creator</div>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <button id="copyBtn" class="px-3 py-1 bg-slate-700 rounded hover:bg-slate-600">Copy ID</button>
+            <button id="refreshBtn" class="px-3 py-1 bg-blue-600 rounded hover:bg-blue-500">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls row -->
+      <div class="grid md:grid-cols-3 gap-4">
+        <button id="createBtn" class="md:col-span-1 px-4 py-3 bg-emerald-500 rounded-lg hover:bg-emerald-400">
+          Create New Account
+        </button>
+
+        <div class="md:col-span-2 flex gap-2">
+          <input id="existingInput" placeholder="Paste account id" class="flex-1 px-3 py-2 rounded bg-slate-700 border border-slate-600" />
+          <button id="setBtn" class="px-3 py-2 bg-indigo-600 rounded hover:bg-indigo-500">Set</button>
+        </div>
+      </div>
+
+      <!-- Transfer card -->
+      <div class="bg-slate-800 rounded-2xl p-6 shadow-lg">
+        <h3 class="font-semibold mb-3">Send Tokens</h3>
+        <div class="grid gap-3 md:grid-cols-3">
+          <input id="sendTo" placeholder="Recipient ID" class="col-span-2 px-3 py-2 rounded bg-slate-700" />
+          <input id="sendAmount" placeholder="Amount" type="number" class="px-3 py-2 rounded bg-slate-700" />
+          <div class="md:col-span-3">
+            <button id="sendBtn" class="mt-2 px-4 py-2 bg-orange-500 rounded hover:bg-orange-400">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mint card (shown only if active account is creator) -->
+      <div id="mintCard" class="bg-slate-800 rounded-2xl p-6 shadow-lg hidden">
+        <h3 class="font-semibold mb-3">Mint Tokens (Creator only)</h3>
+        <div class="grid gap-3 md:grid-cols-3">
+          <input id="mintTo" placeholder="Recipient ID" class="col-span-2 px-3 py-2 rounded bg-slate-700" />
+          <input id="mintAmount" placeholder="Amount" type="number" class="px-3 py-2 rounded bg-slate-700" />
+          <div class="md:col-span-3">
+            <button id="mintBtn" class="mt-2 px-4 py-2 bg-emerald-600 rounded hover:bg-emerald-500">Mint</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Init card (visible only if token not initialized) -->
+      <div id="initCard" class="bg-slate-800 rounded-2xl p-6 shadow-lg hidden">
+        <h3 class="font-semibold mb-3">Initialize Token (one-time)</h3>
+        <div class="grid gap-3">
+          <input id="initName" placeholder="Token name (e.g., EduCoin)" class="px-3 py-2 rounded bg-slate-700" />
+          <input id="initSymbol" placeholder="Symbol (e.g., EDU)" class="px-3 py-2 rounded bg-slate-700" />
+          <input id="initSupply" placeholder="Initial supply (integer)" type="number" class="px-3 py-2 rounded bg-slate-700" />
+          <div class="flex gap-2">
+            <input id="initCreator" placeholder="Creator ID (optional, leave empty to generate)" class="flex-1 px-3 py-2 rounded bg-slate-700" />
+            <button id="initBtn" class="px-4 py-2 bg-purple-600 rounded hover:bg-purple-500">Initialize</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-sm text-slate-400">
+        New accounts start with <strong>0</strong> tokens unless they are the creator who receives the initial supply. Creator can mint tokens to anyone. (PDF spec: initial distribution → creator, mint only by creator). :contentReference[oaicite:2]{index=2}
+      </div>
+    </main>
+  </div>
+
+<script>
+const STORAGE_KEY = "my_token_account";
+let currentAccount = null;
+let meta = null;
+
+// DOM refs
+const accountEl = document.getElementById('accountId');
+const balanceEl = document.getElementById('balance');
+const copyBtn = document.getElementById('copyBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const createBtn = document.getElementById('createBtn');
+const setBtn = document.getElementById('setBtn');
+const existingInput = document.getElementById('existingInput');
+const sendBtn = document.getElementById('sendBtn');
+const mintBtn = document.getElementById('mintBtn');
+const mintCard = document.getElementById('mintCard');
+const creatorBadge = document.getElementById('creatorBadge');
+const tokenName = document.getElementById('tokenName');
+const tokenSymbol = document.getElementById('tokenSymbol');
+const totalSupplyEl = document.getElementById('totalSupply');
+const initCard = document.getElementById('initCard');
+const initBtn = document.getElementById('initBtn');
+
+copyBtn.onclick = copyAccount;
+refreshBtn.onclick = () => { if (currentAccount) getBalance(currentAccount); fetchMeta(); };
+createBtn.onclick = createAccount;
+setBtn.onclick = () => setAccount(existingInput.value.trim());
+sendBtn.onclick = sendTokens;
+mintBtn.onclick = mintTokens;
+initBtn.onclick = initToken;
+
+window.addEventListener('load', async () => {
+  // load meta
+  await fetchMeta();
+  // load stored account
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) setAccount(saved, { save: false, refresh: true });
+});
+
+async function fetchMeta() {
+  try {
+    const res = await fetch('/meta');
+    if (!res.ok) {
+      // maybe not inited yet
+      tokenName.textContent = 'Token';
+      tokenSymbol.textContent = '';
+      totalSupplyEl.textContent = '—';
+      initCard.classList.remove('hidden');
+      meta = null;
+      return;
+    }
+    meta = await res.json();
+    tokenName.textContent = meta.token_name || 'Token';
+    tokenSymbol.textContent = meta.token_symbol ? `(${meta.token_symbol})` : '';
+    totalSupplyEl.textContent = meta.total_supply?.toString() ?? '0';
+    initCard.classList.add('hidden');
+    // if current account equals creator, show mint UI
+    updateCreatorUI();
+  } catch (err) {
+    console.error('meta error', err);
+  }
+}
+
+function updateCreatorUI() {
+  if (!meta || !meta.creator) {
+    mintCard.classList.add('hidden');
+    creatorBadge.classList.add('hidden');
+    return;
+  }
+  if (currentAccount && currentAccount === meta.creator) {
+    mintCard.classList.remove('hidden');
+    creatorBadge.classList.remove('hidden');
+  } else {
+    mintCard.classList.add('hidden');
+    creatorBadge.classList.add('hidden');
+  }
+}
+
+async function initToken() {
+  const token_name = document.getElementById('initName').value.trim();
+  const token_symbol = document.getElementById('initSymbol').value.trim();
+  const initial_supply = Number(document.getElementById('initSupply').value);
+  const creator_id = document.getElementById('initCreator').value.trim() || null;
+
+  if (!token_name || !token_symbol || !initial_supply) {
+    alert('Please fill name, symbol and initial supply.');
+    return;
+  }
+  initBtn.disabled = true;
+  try {
+    const res = await fetch('/init', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ token_name, token_symbol, initial_supply, creator_id })
+    });
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(txt || res.statusText);
+    }
+    const j = await res.json();
+    // if we provided a creator_id we expect that, otherwise server returned generated creator
+    const creator = j.creator;
+    alert('Initialized. Creator ID: ' + creator);
+    setAccount(creator, { save: true, refresh: true });
+    await fetchMeta();
+  } catch (err) {
+    alert('Init failed: ' + err.message);
+  } finally {
+    initBtn.disabled = false;
+  }
+}
+
+async function createAccount() {
+  createBtn.disabled = true;
+  try {
+    const res = await fetch('/create_account', { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to create');
+    const j = await res.json();
+    setAccount(j.account_id, { save: true, refresh: true });
+    alert('Created and set as active account.');
+  } catch (err) {
+    alert('Create failed: ' + err.message);
+  } finally {
+    createBtn.disabled = false;
+  }
+}
+
+function setAccount(id, opts = { save: true, refresh: true }) {
+  if (!id) return alert('Enter account id');
+  currentAccount = id;
+  accountEl.textContent = id;
+  if (opts.save) localStorage.setItem(STORAGE_KEY, id);
+  if (opts.refresh) {
+    getBalance(id);
+    updateCreatorUI();
+  } else {
+    updateCreatorUI();
+  }
+}
+
+async function getBalance(id) {
+  balanceEl.textContent = '...';
+  try {
+    const res = await fetch(`/balance/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(txt || res.statusText);
+    }
+    const j = await res.json();
+    balanceEl.textContent = j.balance?.toString() ?? '0';
+  } catch (err) {
+    balanceEl.textContent = '—';
+    alert('Failed to fetch balance: ' + err.message);
+  }
+}
+
+async function sendTokens() {
+  if (!currentAccount) return alert('Set an account first');
+  const to = document.getElementById('sendTo').value.trim();
+  const amount = Number(document.getElementById('sendAmount').value);
+  if (!to || !amount) return alert('Fill recipient and amount');
+  sendBtn.disabled = true;
+  try {
+    const res = await fetch('/transfer', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ from: currentAccount, to, amount })
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || 'Transfer failed');
+    alert('✅ Transfer successful');
+    getBalance(currentAccount);
+    fetchMeta();
+  } catch (err) {
+    alert('Transfer failed: ' + err.message);
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+async function mintTokens() {
+  if (!currentAccount) return alert('Set an account first');
+  const to = document.getElementById('mintTo').value.trim();
+  const amount = Number(document.getElementById('mintAmount').value);
+  if (!to || !amount) return alert('Fill recipient and amount');
+  mintBtn.disabled = true;
+  try {
+    const res = await fetch('/mint', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ creator_id: currentAccount, recipient: to, amount })
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || 'Mint failed');
+    alert('✅ Mint successful');
+    getBalance(to);
+    fetchMeta();
+  } catch (err) {
+    alert('Mint failed: ' + err.message);
+  } finally {
+    mintBtn.disabled = false;
+  }
+}
+
+function copyAccount() {
+  if (!currentAccount) { alert('No account set'); return; }
+  navigator.clipboard.writeText(currentAccount).then(() => {
+    copyBtn.textContent = 'Copied';
+    setTimeout(()=> copyBtn.textContent = 'Copy ID', 1500);
+  }).catch(()=> alert('Copy failed'));
+}
+</script>
+</body>
+</html>

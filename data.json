@@ -1,0 +1,16 @@
+{
+  "token_name": "MyToken",
+  "token_symbol": "MTK",
+  "total_supply": 0,
+  "creator": null,
+  "balances": {
+    "9ecb9846-d784-4918-afc7-008302bca789": 1000,
+    "e6b2f18a-9692-4945-a4b1-c1af386f5d1d": 500,
+    "bfc917bc-46ca-4f15-900b-5292a43001be": 1000,
+    "Aditya2603": 500,
+    "d38a3406-d050-4ca5-b220-826536e8d972": 500,
+    "9895a44a-ab8a-4696-8dfd-8c47754caef0": 1000,
+    "2ba58fd3-2b23-4fe3-9595-b69a87039d3c": 1000,
+    "4abb8b69-010a-444f-aa54-27a1ce8af6b9": 500
+  }
+}
